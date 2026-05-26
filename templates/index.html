@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+
+{% block title %}Research Assist{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <!-- <div class="hero-badge">
+    <span class="dot"></span>
+    AI-powered · Live web search
+  </div> -->
+
+  <h1>Research anything</h1>
+  <p class="sub">Type a topic and the agent breaks it down, searches the web, evaluates sources, and writes a full
+    report - streamed live.</p>
+
+  <form class="search-box" onsubmit="startResearch(event)">
+    <textarea id="topic" rows="3" placeholder="e.g. How does quantum computing work?" required></textarea>
+    <div class="search-footer">
+      <span class="search-hint">Press Enter or click Research</span>
+      <button type="submit" class="btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+          stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </svg>
+        Research
+      </button>
+    </div>
+  </form>
+
+  <div class="examples">
+    <span class="example-chip" onclick="fillTopic(this)">What is RAG in AI?</span>
+    <span class="example-chip" onclick="fillTopic(this)">How do LLMs work?</span>
+    <span class="example-chip" onclick="fillTopic(this)">What is Transformer?</span>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function startResearch(e) {
+    e.preventDefault();
+    const topic = document.getElementById("topic").value.trim();
+    if (topic) window.location.href = "/report?topic=" + encodeURIComponent(topic);
+  }
+
+  function fillTopic(el) {
+    const ta = document.getElementById("topic");
+    ta.value = el.textContent;
+    ta.focus();
+  }
+
+  document.getElementById("topic").addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      const topic = this.value.trim();
+      if (topic) window.location.href = "/report?topic=" + encodeURIComponent(topic);
+    }
+  });
+</script>
+{% endblock %}

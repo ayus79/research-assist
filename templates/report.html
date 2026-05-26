@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Research Assist{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="report-page">
+
+  <div class="topic-bar">
+    <span class="label">Topic</span>
+    <span class="topic-text">{{ topic }}</span>
+  </div>
+
+  <!-- progress log -->
+  <div class="card" id="progress-card">
+    <div class="card-title">
+      <span class="spinner" id="spinner"></span>
+      Agent Progress
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <!-- report output -->
+  <div class="card hidden" id="report-card">
+    <div class="card-title">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+      </svg>
+      Report
+    </div>
+    <div class="markdown" id="report-content"></div>
+  </div>
+
+  <!-- follow-up chat -->
+  <div class="card hidden" id="chat-card">
+    <div class="card-title">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+      Ask a follow-up
+    </div>
+
+    <div class="chat-history" id="chat-history"></div>
+
+    <form class="followup-box" id="followup-form" onsubmit="sendFollowup(event)">
+      <input id="followup-input" type="text" placeholder="Ask anything about this topic…" autocomplete="off" />
+      <button type="submit" class="btn" id="followup-btn">Ask</button>
+    </form>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const topic = {{ topic | tojson }};
+  const log = document.getElementById("log");
+  const progressCard = document.getElementById("progress-card");
+  const reportCard = document.getElementById("report-card");
+  const reportContent = document.getElementById("report-content");
+  const spinner = document.getElementById("spinner");
+  const chatCard = document.getElementById("chat-card");
+  const chatHistory = document.getElementById("chat-history");
+  const followupInput = document.getElementById("followup-input");
+  const followupBtn = document.getElementById("followup-btn");
+
+  function addLog(msg, cls) {
+    const p = document.createElement("p");
+    p.textContent = msg;
+    if (cls) p.className = cls;
+    log.appendChild(p);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  // ── Main research stream ──
+  const src = new EventSource("/api/stream?topic=" + encodeURIComponent(topic));
+
+  src.onmessage = function (e) {
+    const d = JSON.parse(e.data);
+
+    if (d.type === "status") {
+      addLog(d.message);
+
+    } else if (d.type === "report") {
+      reportCard.classList.remove("hidden");
+      reportContent.innerHTML = marked.parse(d.content);
+
+    } else if (d.type === "done") {
+      spinner.style.display = "none";
+      addLog("Done!", "success");
+      src.close();
+      chatCard.classList.remove("hidden");
+      followupInput.focus();
+
+    } else if (d.type === "error") {
+      addLog(d.message, "error");
+      spinner.style.display = "none";
+      src.close();
+    }
+  };
+
+  src.onerror = function () {
+    addLog("Connection lost.", "error");
+    spinner.style.display = "none";
+    src.close();
+  };
+
+  // ── Follow-up chat ──
+  function sendFollowup(e) {
+    e.preventDefault();
+    const question = followupInput.value.trim();
+    if (!question) return;
+
+    // render user bubble
+    const userBubble = document.createElement("div");
+    userBubble.className = "chat-bubble user";
+    userBubble.textContent = question;
+    chatHistory.appendChild(userBubble);
+
+    // render assistant bubble (empty, will fill via stream)
+    const aiBubble = document.createElement("div");
+    aiBubble.className = "chat-bubble ai markdown";
+    aiBubble.innerHTML = '<span class="spinner"></span>';
+    chatHistory.appendChild(aiBubble);
+    chatHistory.scrollTop = chatHistory.scrollHeight;
+
+    followupInput.value = "";
+    followupInput.disabled = true;
+    followupBtn.disabled = true;
+
+    let accumulated = "";
+    const url = "/api/followup?topic=" + encodeURIComponent(topic) + "&question=" + encodeURIComponent(question);
+    const fsrc = new EventSource(url);
+
+    fsrc.onmessage = function (e) {
+      const d = JSON.parse(e.data);
+      if (d.type === "chunk") {
+        accumulated += d.content;
+        aiBubble.innerHTML = marked.parse(accumulated);
+        chatHistory.scrollTop = chatHistory.scrollHeight;
+      } else if (d.type === "done") {
+        fsrc.close();
+        followupInput.disabled = false;
+        followupBtn.disabled = false;
+        followupInput.focus();
+      } else if (d.type === "error") {
+        aiBubble.innerHTML = `<span style="color:var(--danger)">✗ ${d.content}</span>`;
+        fsrc.close();
+        followupInput.disabled = false;
+        followupBtn.disabled = false;
+      }
+    };
+
+    fsrc.onerror = function () {
+      aiBubble.innerHTML = `<span style="color:var(--danger)">✗ Connection lost.</span>`;
+      fsrc.close();
+      followupInput.disabled = false;
+      followupBtn.disabled = false;
+    };
+  }
+</script>
+{% endblock %}
