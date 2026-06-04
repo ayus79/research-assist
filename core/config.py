@@ -11,6 +11,9 @@ class Settings(BaseSettings):
     max_research_loops: int = 2
     chunk_size: int = 1000
     chunk_overlap: int = 100
+    langsmith_api_key: str = ""
+    langsmith_tracing_v2: bool = False
+    langsmith_project: str = "research-assist"
 
     class Config:
         env_file = ".env"
@@ -19,3 +22,8 @@ class Settings(BaseSettings):
 settings = Settings()
 
 os.environ.setdefault("USER_AGENT", "AIResearchAssist/1.0")
+
+if settings.langsmith_api_key:
+    os.environ["LANGSMITH_API_KEY"] = settings.langsmith_api_key
+    os.environ["LANGSMITH_TRACING_V2"] = str(settings.langsmith_tracing_v2).lower()
+    os.environ["LANGSMITH_PROJECT"] = settings.langsmith_project
